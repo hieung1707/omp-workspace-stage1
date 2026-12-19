@@ -1,0 +1,4 @@
+#!/command/execlineb -P
+with-contenv
+cd /workspace
+exec s6-setuidgid dev ttyd -W -p 7681 -t titleFixed=omp tmux new-session -A -s main

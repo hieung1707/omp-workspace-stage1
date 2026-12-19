@@ -42,6 +42,8 @@ done
 [[ $(docker exec "$NAME" omp --version) == *19.8.4* ]]
 docker exec --user dev "$NAME" bash -c 'tr "\0" "\n" < /proc/$(pgrep -x ttyd)/environ' > "$TMP/ttyd-env"
 grep -q '^ANTHROPIC_API_KEY=image-test-provider-secret$' "$TMP/ttyd-env"
+grep -q '^HOME=/home/dev$' "$TMP/ttyd-env"
+grep -q '^USER=dev$' "$TMP/ttyd-env"
 [[ $(docker exec "$NAME" stat -c '%a' /home/dev/.omp/agent/.env) == 600 ]]
 curl -fsS "http://127.0.0.1:$(port 8080)/report.html" -o "$TMP/report-response.html"
 grep -q 'report fixture' "$TMP/report-response.html"

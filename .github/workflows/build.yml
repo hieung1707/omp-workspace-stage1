@@ -28,6 +28,10 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check immutable image contract
+        env:
+          OMPWEB_REQUIRE_PARITY: '0'
+        run: bash image/test-image.sh
       - id: image-tag
         env:
           RUNNER_TAG: ${{ inputs.runner_tag }}

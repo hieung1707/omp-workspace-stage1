@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-if [[ -f $SCRIPT_DIR/Dockerfile ]]; then
+if [[ $(basename "$SCRIPT_DIR") == image ]]; then
   ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
   DOCKERFILE="$ROOT/image/Dockerfile"
   CONTEXT="$ROOT/image"
@@ -25,9 +25,12 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$1 lacks: $2"; }
 
 [[ $DOCKERFILE != "$OTHER_DOCKERFILE" ]] || fail 'publisher context was not resolved'
-if [[ $DOCKERFILE == */images/workspace/Dockerfile || -f $OTHER_DOCKERFILE ]]; then
-  [[ -f $OTHER_DOCKERFILE ]] || fail 'publisher Dockerfile is required for parity check'
+if [[ -f $OTHER_DOCKERFILE ]]; then
   cmp -s "$DOCKERFILE" "$OTHER_DOCKERFILE" || fail 'workspace Dockerfiles differ'
+elif [[ ${OMPWEB_REQUIRE_PARITY:-1} == 1 ]]; then
+  fail "parity Dockerfile is missing: $OTHER_DOCKERFILE"
+else
+  echo "SKIP: Dockerfile parity disabled; sibling not present at $OTHER_DOCKERFILE"
 fi
 
 for arg in OMPWEB_RUNNER_TAG OMPWEB_RUNNER_SHA256 OMPWEB_WEB_TAG OMPWEB_WEB_SHA256; do

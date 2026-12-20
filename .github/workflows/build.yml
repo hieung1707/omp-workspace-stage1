@@ -1,26 +1,73 @@
 name: build-workspace
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      runner_tag:
+        description: Immutable runner release tag
+        required: true
+        type: string
+      runner_sha256:
+        description: SHA-256 of ompweb-omp-linux-x64
+        required: true
+        type: string
+      web_tag:
+        description: Immutable ompweb release tag
+        required: true
+        type: string
+      web_sha256:
+        description: SHA-256 of ompweb-linux-x64.tar.gz
+        required: true
+        type: string
 permissions:
   contents: read
   packages: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      - id: image-tag
+        env:
+          RUNNER_TAG: ${{ inputs.runner_tag }}
+          RUNNER_SHA256: ${{ inputs.runner_sha256 }}
+          WEB_TAG: ${{ inputs.web_tag }}
+          WEB_SHA256: ${{ inputs.web_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ $RUNNER_TAG =~ ^v19\.8\.4-int\.[0-9]{12}\.g[0-9a-f]{7}$ ]]
+          [[ $RUNNER_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          [[ $WEB_TAG =~ ^web-v0\.8\.0-int\.[0-9]{12}\.g[0-9a-f]{7}$ ]]
+          [[ $WEB_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          ui_sha7=${WEB_TAG##*.g}
+          echo "tag=19.8.4-ompweb-${ui_sha7}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: ./image
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/hieung1707/omp-workspace:19.8.4-stage1
-          labels: org.opencontainers.image.source=https://github.com/hieung1707/omp-workspace-stage1
+          build-args: |
+            OMPWEB_RUNNER_TAG=${{ inputs.runner_tag }}
+            OMPWEB_RUNNER_SHA256=${{ inputs.runner_sha256 }}
+            OMPWEB_WEB_TAG=${{ inputs.web_tag }}
+            OMPWEB_WEB_SHA256=${{ inputs.web_sha256 }}
+          tags: ghcr.io/hieung1707/omp-workspace:${{ steps.image-tag.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/hieung1707/omp-workspace-stage1
+            org.opencontainers.image.revision=${{ github.sha }}
+      - id: immutable-image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "image=ghcr.io/hieung1707/omp-workspace@${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Immutable image: \`ghcr.io/hieung1707/omp-workspace@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"

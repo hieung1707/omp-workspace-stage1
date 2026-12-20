@@ -6,6 +6,18 @@ ARG S6_OVERLAY_VERSION=3.2.1.0
 ARG KUBECTL_VERSION=v1.37.2
 ARG TTYD_VERSION=1.7.7
 ARG TARGETARCH
+ARG OMPWEB_RUNNER_TAG
+ARG OMPWEB_RUNNER_SHA256
+ARG OMPWEB_WEB_TAG
+ARG OMPWEB_WEB_SHA256
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN set -euo pipefail; \
+    [[ $TARGETARCH == amd64 ]] || { echo 'ompweb releases require linux/amd64' >&2; exit 1; }; \
+    [[ $OMPWEB_RUNNER_TAG =~ ^v19\.8\.4-int\.[0-9]{12}\.g[0-9a-f]{7}$ ]] || { echo 'OMPWEB_RUNNER_TAG must be an immutable runner release tag' >&2; exit 1; }; \
+    [[ $OMPWEB_WEB_TAG =~ ^web-v0\.8\.0-int\.[0-9]{12}\.g[0-9a-f]{7}$ ]] || { echo 'OMPWEB_WEB_TAG must be an immutable ompweb release tag' >&2; exit 1; }; \
+    [[ $OMPWEB_RUNNER_SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo 'OMPWEB_RUNNER_SHA256 must be a lowercase SHA-256 digest' >&2; exit 1; }; \
+    [[ $OMPWEB_WEB_SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo 'OMPWEB_WEB_SHA256 must be a lowercase SHA-256 digest' >&2; exit 1; }
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git openssh-server tmux nginx \
@@ -39,6 +51,37 @@ RUN curl -fsSL https://omp.sh/install -o /tmp/omp-install && \
     PI_INSTALL_DIR=/usr/local/bin sh /tmp/omp-install --binary --ref "v${OMP_VERSION}" && \
     test "$(omp --version)" != "" && \
     rm -f /tmp/omp-install
+
+RUN set -euo pipefail; \
+    node_archive=node-v24.13.0-linux-x64.tar.xz; \
+    curl -fsSL "https://nodejs.org/dist/v24.13.0/${node_archive}" -o "/tmp/${node_archive}"; \
+    echo "e798599612f4bb71333a3397ab0d095fd62214e115aea45aa858a145fc72d67e  /tmp/${node_archive}" | sha256sum -c -; \
+    tar -C /tmp -xJf "/tmp/${node_archive}"; \
+    install -m 0755 /tmp/node-v24.13.0-linux-x64/bin/node /usr/local/bin/node; \
+    rm -rf "/tmp/${node_archive}" /tmp/node-v24.13.0-linux-x64
+
+RUN set -euo pipefail; \
+    runner_base="https://github.com/hieung1707/oh-my-pi-ompweb/releases/download/${OMPWEB_RUNNER_TAG}"; \
+    web_base="https://github.com/hieung1707/ompweb/releases/download/${OMPWEB_WEB_TAG}"; \
+    curl -fsSL "${runner_base}/ompweb-omp-linux-x64" -o /tmp/ompweb-omp-linux-x64; \
+    curl -fsSL "${runner_base}/ompweb-omp.sha256" -o /tmp/ompweb-omp.sha256; \
+    curl -fsSL "${runner_base}/ompweb-omp.json" -o /tmp/ompweb-omp.json; \
+    curl -fsSL "${web_base}/ompweb-linux-x64.tar.gz" -o /tmp/ompweb-linux-x64.tar.gz; \
+    curl -fsSL "${web_base}/ompweb-linux-x64.tar.gz.sha256" -o /tmp/ompweb-linux-x64.tar.gz.sha256; \
+    curl -fsSL "${web_base}/ompweb-build.json" -o /tmp/ompweb-build.json; \
+    echo "${OMPWEB_RUNNER_SHA256}  ompweb-omp-linux-x64" | cmp -s - /tmp/ompweb-omp.sha256; \
+    echo "${OMPWEB_WEB_SHA256}  ompweb-linux-x64.tar.gz" | cmp -s - /tmp/ompweb-linux-x64.tar.gz.sha256; \
+    echo "${OMPWEB_RUNNER_SHA256}  /tmp/ompweb-omp-linux-x64" | sha256sum -c -; \
+    echo "${OMPWEB_WEB_SHA256}  /tmp/ompweb-linux-x64.tar.gz" | sha256sum -c -; \
+    tar -C /tmp -xzf /tmp/ompweb-linux-x64.tar.gz; \
+    mv /tmp/ompweb-linux-x64 /opt/ompweb; \
+    install -m 0755 /tmp/ompweb-omp-linux-x64 /opt/ompweb/ompweb-omp; \
+    chmod 0755 /opt/ompweb/ompweb; \
+    node -e 'const fs = require("node:fs"); const [runnerTag, runnerSha256, webTag, webSha256] = process.argv.slice(1); const read = path => JSON.parse(fs.readFileSync(path, "utf8")); fs.writeFileSync("/opt/ompweb/build-info.json", JSON.stringify({ runnerTag, runnerSha256, webTag, webSha256, runner: read("/tmp/ompweb-omp.json"), web: read("/tmp/ompweb-build.json") }, null, 2) + "\n");' \
+      "$OMPWEB_RUNNER_TAG" "$OMPWEB_RUNNER_SHA256" "$OMPWEB_WEB_TAG" "$OMPWEB_WEB_SHA256"; \
+    chmod 0644 /opt/ompweb/build-info.json; \
+    rm -f /tmp/ompweb-omp-linux-x64 /tmp/ompweb-omp.sha256 /tmp/ompweb-omp.json \
+      /tmp/ompweb-linux-x64.tar.gz /tmp/ompweb-linux-x64.tar.gz.sha256 /tmp/ompweb-build.json
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash dev && \
     usermod --password '*' dev && \

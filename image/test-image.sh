@@ -59,6 +59,7 @@ require "$DOCKERFILE" 'PI_INSTALL_DIR=/usr/local/bin sh /tmp/omp-install'
 require "$DOCKERFILE" 'ENTRYPOINT ["/usr/local/bin/workspace-entrypoint"]'
 ! grep -Eq 'TTYD|ttyd|7681' "$DOCKERFILE" || fail 'terminal build or port surface remains in the Dockerfile'
 [[ ! -e $CONTEXT/s6-rc.d/ttyd ]] || fail 'ttyd s6 service definition remains'
+[[ ! -e $CONTEXT/s6-rc.d/user/contents.d/ttyd ]] || fail 'ttyd s6 user bundle entry remains'
 
 [[ -f $WORKFLOW ]] || fail 'publisher workflow is missing'
 require "$WORKFLOW" 'workflow_dispatch:'

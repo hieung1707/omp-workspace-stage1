@@ -4,7 +4,6 @@ ARG OMP_VERSION=19.8.4
 ARG OMP_INSTALLER_SHA256=596a28c19ad95d4d52d96e31ccf69681df9b1895ec37d95d78c6076f72beb9c2
 ARG S6_OVERLAY_VERSION=3.2.1.0
 ARG KUBECTL_VERSION=v1.37.2
-ARG TTYD_VERSION=1.7.7
 ARG TARGETARCH
 ARG OMPWEB_RUNNER_TAG
 ARG OMPWEB_RUNNER_SHA256
@@ -26,12 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN set -eux; \
     case "$TARGETARCH" in amd64) s6arch=x86_64; kubearch=amd64 ;; arm64) s6arch=aarch64; kubearch=arm64 ;; *) echo "unsupported arch: $TARGETARCH"; exit 1 ;; esac; \
-    ttydarch="$s6arch"; \
     base="https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}"; \
-    curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.${ttydarch}" -o /usr/local/bin/ttyd; \
-    curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/SHA256SUMS" -o /tmp/ttyd-sha256; \
-    grep "ttyd.${ttydarch}$" /tmp/ttyd-sha256 | sed "s#ttyd.${ttydarch}#/usr/local/bin/ttyd#" | sha256sum -c -; \
-    chmod 0755 /usr/local/bin/ttyd; \
     curl -fsSL "$base/s6-overlay-noarch.tar.xz" -o /tmp/s6-noarch.tar.xz; \
     curl -fsSL "$base/s6-overlay-noarch.tar.xz.sha256" -o /tmp/s6-noarch.sha256; \
     curl -fsSL "$base/s6-overlay-${s6arch}.tar.xz" -o /tmp/s6-arch.tar.xz; \
@@ -44,7 +38,7 @@ RUN set -eux; \
     curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${kubearch}/kubectl.sha256" -o /tmp/kubectl.sha256; \
     echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/kubectl; \
-    rm -f /tmp/s6-*.tar.xz /tmp/s6-*.sha256 /tmp/kubectl.sha256 /tmp/ttyd-sha256
+    rm -f /tmp/s6-*.tar.xz /tmp/s6-*.sha256 /tmp/kubectl.sha256
 
 RUN curl -fsSL https://omp.sh/install -o /tmp/omp-install && \
     echo "${OMP_INSTALLER_SHA256}  /tmp/omp-install" | sha256sum -c - && \
@@ -96,8 +90,7 @@ COPY s6-rc.d/ /etc/s6-overlay/s6-rc.d/
 RUN chmod 0755 /usr/local/bin/workspace-entrypoint && \
     chmod 0755 /etc/s6-overlay/s6-rc.d/*/run && \
     touch /etc/s6-overlay/s6-rc.d/user/contents.d/sshd \
-          /etc/s6-overlay/s6-rc.d/user/contents.d/ttyd \
           /etc/s6-overlay/s6-rc.d/user/contents.d/reports
 
-EXPOSE 22 7681 8080
+EXPOSE 22 8080
 ENTRYPOINT ["/usr/local/bin/workspace-entrypoint"]
